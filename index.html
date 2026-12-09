@@ -505,7 +505,7 @@ function stuTab(tab){
     const open=!!s.pkg;
     $('stu-videos').innerHTML=`<div class="pagehead"><h2>🎬 فيديوهات الشرح</h2></div>
       ${open?'<p class="pill ok" id="pkgOn" style="display:inline-block;margin-bottom:14px">✅ باقتك مفعّلة، كل الفيديوهات متاحة</p>':`<div class="card" id="pkgOff" style="margin-bottom:14px;border-color:var(--gold)"><h3>🔒 الفيديوهات للمشتركين في الباقة</h3><p class="muted" style="margin:6px 0 12px">اشترك في الباقة وكلّم مستر فادي علشان يفعّلها ليك وتفتح كل الفيديوهات.</p><a class="btn sm wa" href="${waLink(DB.settings.phone,'عايز أشترك في باقة الفيديوهات - '+s.name+' كود '+s.code)}" target="_blank" rel="noopener">💬 اطلب تفعيل الباقة</a></div>`}
-      <div class="grid">${vids.map(v=>open&&v.url?`<div class="fcard vid-open"><div class="ic">🎬</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')}</p><button class="btn sm" style="margin-top:10px" onclick="playVideo('${v.id}')">▶ شغّل الفيديو</button></div>`:`<div class="fcard vid-locked" style="opacity:.75"><div class="ic">🔒</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')}</p><span class="pill gold" style="margin-top:10px;display:inline-block">مقفول، يتفتح بالباقة</span></div>`).join('')||'<p class="muted">مفيش فيديوهات لسه</p>'}</div>`;
+      <div class="grid">${vids.map(v=>open&&v.key?`<div class="fcard vid-open"><div class="ic">🎬</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')}</p><button class="btn sm" style="margin-top:10px" onclick="playVideo('${v.id}')">▶ شغّل الفيديو</button></div>`:`<div class="fcard vid-locked" style="opacity:.75"><div class="ic">🔒</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')}</p><span class="pill gold" style="margin-top:10px;display:inline-block">مقفول، يتفتح بالباقة</span></div>`).join('')||'<p class="muted">مفيش فيديوهات لسه</p>'}</div>`;
   }
   if(tab==='card'){
     $('stu-card').innerHTML=`<div class="pagehead"><h2>🪪 بطاقة الحضور</h2></div>
@@ -829,43 +829,85 @@ function saveMat(){
   DB.materials.push({id:uid(),title,type:$('mType').value,url,groupId:$('mGroup').value||null});save();closeModal();admMaterials();toast('اتحفظ ✅');
 }
 function delMat(id){DB.materials=DB.materials.filter(m=>m.id!==id);save();admMaterials()}
-/* ---------- videos (package-locked) ---------- */
+/* ---------- videos (package-locked, hosted on private storage) ---------- */
+const VID_CAP=10*1073741824; /* free storage ceiling (10 GB) */
+function fmtSize(b){return b>=1073741824?(b/1073741824).toFixed(2)+' جيجا':Math.max(1,Math.round(b/1048576))+' ميجا'}
+function fmtDur(s){s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' س ':'')+m+' د'}
+async function adminToken(){if(!sb)return '';const {data}=await sb.auth.getSession();return data&&data.session?data.session.access_token:''}
 function admVideos(){
-  const n=DB.students.filter(s=>s.pkg).length;
-  $('adm-videos').innerHTML=`<div class="pagehead"><h2>🎬 الفيديوهات (${(DB.videos||[]).length})</h2><button class="btn sm" onclick="vidForm()">+ إضافة فيديو</button></div>
+  const vs=DB.videos||[],n=DB.students.filter(s=>s.pkg).length;
+  const used=vs.reduce((a,v)=>a+(v.bytes||0),0),pct=Math.min(100,used/VID_CAP*100);
+  $('adm-videos').innerHTML=`<div class="pagehead"><h2>🎬 الفيديوهات (${vs.length})</h2><button class="btn sm" onclick="vidForm()">+ رفع فيديو</button></div>
+    <div class="card" style="margin-bottom:12px"><b>المساحة: ${fmtSize(used)} من 10 جيجا</b>
+      <div style="height:8px;background:#0003;border-radius:6px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--gold)"></div></div>
+      <p class="muted small">المساحة مجانية ومحدودة: 10 جيجا تكفي حوالي 15 ساعة فيديو بجودة 720p (أو حوالي 30 ساعة بجودة 480p). ولو الطلاب شافوا الفيديوهات كتير في الشهر ممكن التشغيل يبطّأ أو يقف لحد بداية الشهر الجاي. صغّر الفيديو قبل الرفع وخليه 720p.</p></div>
     <p class="muted small" style="margin-bottom:12px">الفيديوهات مقفولة على أي طالب ملوش باقة. فعّل الباقة للطالب من تبويب الطلاب (زرار 🎟️). عدد المشتركين دلوقتي: <b>${n}</b></p>
-    <div class="grid">${(DB.videos||[]).map(v=>{const g=DB.groups.find(x=>x.id===v.groupId);
-      return `<div class="fcard"><div class="ic">🎬</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')} ${esc(g?.name||'كل المجموعات')}</p>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm ghost" onclick="playVideo('${v.id}')">▶ معاينة</button><button class="btn sm danger" onclick="delVid('${v.id}')">🗑️</button></div></div>`}).join('')||'<p class="muted">مفيش فيديوهات لسه. دوس إضافة فيديو.</p>'}</div>`;
+    <div class="grid">${vs.map(v=>{const g=DB.groups.find(x=>x.id===v.groupId);
+      return `<div class="fcard"><div class="ic">🎬</div><h3>${esc(v.title)}</h3><p>${esc(v.desc||'')} ${esc(g?.name||'كل المجموعات')}</p><p class="muted small">${v.bytes?fmtSize(v.bytes):''} ${v.seconds?'· '+fmtDur(v.seconds):''}</p>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm ghost" onclick="playVideo('${v.id}')">▶ معاينة</button><button class="btn sm danger" onclick="delVid('${v.id}')">🗑️</button></div></div>`}).join('')||'<p class="muted">مفيش فيديوهات لسه. دوس رفع فيديو.</p>'}</div>`;
 }
+let vidMeta=null;
 function vidForm(){
-  openModal(`<h3>فيديو جديد</h3>
+  vidMeta=null;
+  openModal(`<h3>رفع فيديو جديد</h3>
+    <div class="field"><label>ملف الفيديو (mp4 أو webm، أقصى حجم 1.5 جيجا)</label><input id="vFile" type="file" accept="video/mp4,video/webm,video/quicktime" onchange="vidPick(this)"></div>
+    <div id="vInfo" class="small" style="margin:6px 0 10px"></div>
     <div class="field"><label>العنوان</label><input id="vTitle" placeholder="مثال: شرح قانون نيوتن التاني"></div>
     <div class="field"><label>وصف قصير (اختياري)</label><input id="vDesc" placeholder="مثال: الحصة الأولى"></div>
     <div class="field"><label>المجموعة</label><select id="vGroup"><option value="">كل المجموعات</option>${DB.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></div>
-    <div class="field"><label>رابط الفيديو (يوتيوب غير مدرج / درايف / ملف mp4)</label><input id="vUrl" placeholder="https://..." dir="ltr"></div>
-    <p class="muted small">ارفع الفيديو على يوتيوب كـ "غير مدرج" (مجاني) وحط اللينك هنا. محدش بيشوفه غير الطلاب المشتركين.</p>
-    <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" style="flex:1;justify-content:center" onclick="saveVid()">💾 حفظ</button><button class="btn dark" onclick="closeModal()">إلغاء</button></div>`);
+    <div id="vProg" style="display:none;margin:10px 0"><div style="height:10px;background:#0003;border-radius:6px;overflow:hidden"><div id="vBar" style="height:100%;width:0;background:var(--gold)"></div></div><p id="vPct" class="small muted" style="margin-top:6px">0%</p></div>
+    <p class="muted small">الفيديو بيتحفظ في مساحة خاصة ومحدش بيشوفه غير الطلاب المشتركين في الباقة. متقفلش الصفحة أثناء الرفع.</p>
+    <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="vGo" style="flex:1;justify-content:center" onclick="saveVid()">⬆️ رفع وحفظ</button><button class="btn dark" onclick="closeModal()">إلغاء</button></div>`);
 }
-function saveVid(){
-  const title=$('vTitle').value.trim(),url=$('vUrl').value.trim();
-  if(!title||!url)return toast('كمّل العنوان والرابط');
-  if(!/^https?:\/\//i.test(url))return toast('الرابط لازم يبدأ بـ https://');
-  (DB.videos=DB.videos||[]).push({id:uid(),title,desc:$('vDesc').value.trim(),url,groupId:$('vGroup').value||null});save();closeModal();admVideos();toast('اتحفظ ✅');
+function vidPick(inp){
+  const f=inp.files[0],info=$('vInfo');vidMeta=null;if(!f){info.textContent='';return}
+  if(f.size>1.5*1073741824){info.innerHTML='<span style="color:#ff7b7b">⛔ الملف أكبر من 1.5 جيجا. صغّره قبل الرفع.</span>';return}
+  const v=document.createElement('video');v.preload='metadata';const u=URL.createObjectURL(f);v.src=u;
+  v.onloadedmetadata=()=>{
+    const sec=v.duration||0,h=v.videoHeight||0,mbps=sec?f.size*8/sec/1e6:0;URL.revokeObjectURL(u);
+    vidMeta={seconds:Math.round(sec),height:h,mbps};
+    const w=[];if(h>720)w.push(`الجودة ${h}p أعلى من 720p`);if(mbps>1.5)w.push(`معدل البيانات ${mbps.toFixed(1)} ميجابت/ث وده أعلى من 1.5`);
+    info.innerHTML=`<div>📁 ${fmtSize(f.size)} · ${fmtDur(sec)}${h?' · '+h+'p':''}</div>`+(w.length?`<div style="color:#ffb347;margin-top:6px">⚠️ ${w.join(' و ')}. الفيديو الكبير بيخلّص المساحة وبيبطّأ التشغيل للطلاب لما يكتروا. الأفضل تصغّره لـ 720p قبل الرفع (هتقدر ترفعه برضه).</div>`:'<div style="color:#7be37b;margin-top:6px">✅ حجم مناسب</div>');
+    if(!$('vTitle').value)$('vTitle').value=f.name.replace(/\.[^.]+$/,'');
+  };
+  v.onerror=()=>{URL.revokeObjectURL(u);info.textContent='📁 '+fmtSize(f.size)};
 }
-function delVid(id){if(!confirm('مسح الفيديو؟'))return;DB.videos=DB.videos.filter(v=>v.id!==id);save();admVideos()}
+async function saveVid(){
+  const f=($('vFile')||{}).files&&$('vFile').files[0],title=$('vTitle').value.trim();
+  if(!f)return toast('اختار ملف الفيديو');
+  if(!title)return toast('اكتب عنوان');
+  if(f.size>1.5*1073741824)return toast('الملف أكبر من 1.5 جيجا');
+  const used=(DB.videos||[]).reduce((a,v)=>a+(v.bytes||0),0);
+  if(used+f.size>VID_CAP)return toast('المساحة مش هتكفي. امسح فيديو قديم أو صغّر الملف');
+  const tok=await adminToken();if(!tok)return toast('سجّل دخول المستر الأول');
+  const go=$('vGo');go.disabled=true;$('vProg').style.display='block';
+  try{
+    const r=await fetch('/api/upload-url',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({name:f.name,size:f.size,type:f.type})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'upload-url');
+    await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('PUT',j.url);x.setRequestHeader('Content-Type',f.type);
+      x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('vBar').style.width=p+'%';$('vPct').textContent=p+'% · '+fmtSize(e.loaded)+' من '+fmtSize(e.total)}};
+      x.onload=()=>x.status>=200&&x.status<300?ok():no(new Error('put '+x.status));x.onerror=()=>no(new Error('network'));x.send(f)});
+    (DB.videos=DB.videos||[]).push({id:uid(),title,desc:$('vDesc').value.trim(),groupId:$('vGroup').value||null,key:j.key,bytes:f.size,seconds:vidMeta?vidMeta.seconds:0,published:true});
+    save();closeModal();admVideos();toast('اترفع واتحفظ ✅');
+  }catch(e){console.warn(e);go.disabled=false;toast('الرفع فشل: '+(e.message==='too_big'?'الملف كبير':'جرّب تاني'))}
+}
+async function delVid(id){
+  if(!confirm('مسح الفيديو نهائيا؟'))return;
+  const v=(DB.videos||[]).find(x=>x.id===id);
+  if(v&&v.key){const tok=await adminToken();try{await fetch('/api/delete-video',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({key:v.key})})}catch(e){}}
+  DB.videos=DB.videos.filter(x=>x.id!==id);save();admVideos();
+}
 function togglePkg(id){const s=studentOf(id);s.pkg=!s.pkg;save();admStudents();toast(s.pkg?'اتفعّلت الباقة ✅':'اتلغت الباقة')}
-function playVideo(id){
-  const v=(DB.videos||[]).find(x=>x.id===id);if(!v||!v.url)return;
+async function playVideo(id){
+  const v=(DB.videos||[]).find(x=>x.id===id);if(!v||!v.key)return;
   if(currentStudent&&!currentStudent.pkg)return;
-  const u=v.url;let h='';
-  let m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/);
-  if(m)h=`<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}?rel=0" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" allow="accelerometer;encrypted-media;picture-in-picture" allowfullscreen></iframe>`;
-  else if(/\.(mp4|webm)(\?|$)/i.test(u))h=`<video controls controlslist="nodownload noplaybackrate" disablepictureinpicture disableremoteplayback playsinline preload="metadata" oncontextmenu="return false" style="width:100%;border-radius:12px" src="${esc(u)}"></video>`;
-  else if((m=u.match(/drive\.google\.com\/file\/d\/([\w-]+)/)))h=`<iframe src="https://drive.google.com/file/d/${m[1]}/preview" style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" allowfullscreen></iframe>`;
-  else h=`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">فتح الفيديو ↗</a>`;
+  let hdr={'Content-Type':'application/json'},b={id};
+  if(currentStudent){b.code=currentStudent.code;b.pass=currentStudent.pass}else{hdr.Authorization='Bearer '+await adminToken()}
+  let url='';
+  try{const r=await fetch('/api/video',{method:'POST',headers:hdr,body:JSON.stringify(b)});const j=await r.json();if(!r.ok)return toast(r.status===403?'الفيديو مقفول، فعّل الباقة':'الفيديو مش متاح دلوقتي، جرّب بعد شوية');url=j.url}
+  catch(e){return toast('مشكلة في الاتصال')}
   const wm=currentStudent?`<div class="vwm" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;color:rgba(255,255,255,.28);font-weight:900;font-size:1rem;line-height:1.8;text-shadow:0 0 4px rgba(0,0,0,.6);transform:rotate(-18deg)">${esc(currentStudent.name)}<br>${esc(currentStudent.code)}</div>`:'';
-  openModal(`<h3>${esc(v.title)}</h3><div id="vwrap" oncontextmenu="return false" style="position:relative;margin:12px 0;-webkit-user-select:none;user-select:none">${h}${wm}</div><p class="muted small">الفيديو للمشتركين فقط، ومحظور مشاركته أو تسجيله.</p><button class="btn dark" onclick="closeModal()">إغلاق</button>`);
+  openModal(`<h3>${esc(v.title)}</h3><div id="vwrap" oncontextmenu="return false" style="position:relative;margin:12px 0;-webkit-user-select:none;user-select:none"><video controls controlslist="nodownload noplaybackrate" disablepictureinpicture disableremoteplayback playsinline preload="metadata" oncontextmenu="return false" style="width:100%;border-radius:12px;background:#000" src="${esc(url)}"></video>${wm}</div><p class="muted small">الفيديو للمشتركين فقط، ومحظور مشاركته أو تسجيله.</p><button class="btn dark" onclick="closeModal()">إغلاق</button>`);
 }
 /* ---------- announcements ---------- */
 function admAnn(){
