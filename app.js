@@ -63,7 +63,7 @@ studentLogin=async function(){
       if(!data)return toast('الكود أو الرقم السري غلط');
       DB.students=[data.student];DB.groups=data.group?[data.group]:[];
       DB.sessions=data.sessions||[];DB.attendance=data.attendance||[];DB.exams=data.exams||[];
-      DB.grades=data.grades||[];DB.payments=data.payments||[];DB.materials=data.materials||[];DB.videos=data.videos||[];
+      DB.grades=data.grades||[];DB.payments=data.payments||[];DB.materials=data.materials||[];DB.videos=data.videos||[];if(!data.student.pkg)DB.videos=DB.videos.map(v=>{const c={...v};delete c.key;delete c.url;return c});
       DB.announcements=data.announcements||[];DB.expenses=[];
       if(data.settings)DB.settings={...DB.settings,...data.settings};
       stuRemote=true;return enter(data.student);
